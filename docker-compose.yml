@@ -28,7 +28,8 @@ services:
       - mysqldata:/var/lib/mysql
       - ./sql/sakila/sakila-schema.sql:/docker-entrypoint-initdb.d/01_sakila-schema.sql:ro
       - ./sql/sakila/sakila-data.sql:/docker-entrypoint-initdb.d/02_sakila-data.sql:ro
-      - ./docker/init_mysql_reader.sh:/docker-entrypoint-initdb.d/03_init_reader.sh:ro
+      - ./sql/sakila_comments.sql:/docker-entrypoint-initdb.d/03_sakila_comments.sql:ro
+      - ./docker/init_mysql_reader.sh:/docker-entrypoint-initdb.d/04_init_reader.sh:ro
     ports:
       - "127.0.0.1:3306:3306"      # only this machine can connect (local evals); not open to the internet
     healthcheck:

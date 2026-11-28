@@ -42,6 +42,16 @@ def test_sakila_uses_mysql_rules():
     assert add_limit("SELECT `title` FROM film", db="sakila") == "SELECT `title` FROM film LIMIT 1000"
 
 
+def test_sakila_prompt_has_mysql_dialect_and_rules(monkeypatch):
+    # the schema part needs a running MySQL; replace it so only the dialect line + rules are checked
+    monkeypatch.setattr(databases, "schema_text", lambda cfg: "SCHEMA")
+    prompt = system_prompt("sakila")
+    assert prompt.startswith("You translate questions into MySQL queries")
+    assert "SUM(payment.amount)" in prompt     # from docs/sakila_rules.md
+    assert "CANNOT_ANSWER" in prompt
+    assert "Metric glossary" not in prompt     # the SEC rules stay with the SEC database
+
+
 def test_database_without_schema_doc_rejects_doc_source(monkeypatch):
     monkeypatch.setenv("SCHEMA_SOURCE", "doc")
     with pytest.raises(ValueError):
