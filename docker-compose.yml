@@ -44,10 +44,13 @@ services:
     env_file: .env                 # ANTHROPIC_API_KEY is read from the file, not the shell
     environment:
       DATABASE_URL: host=db dbname=sec_fsds user=text2sql_reader password=${READER_PASSWORD}
+      SAKILA_URL: mysql://text2sql_reader@mysql:3306/sakila   # V1.3; password = MYSQL_READER_PASSWORD from .env
     ports:
       - "8000:8000"
     depends_on:
       db:
+        condition: service_healthy
+      mysql:
         condition: service_healthy
 
   loader:                          # one-off: docker compose run --rm loader
