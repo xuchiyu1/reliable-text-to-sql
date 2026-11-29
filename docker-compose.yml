@@ -21,6 +21,9 @@ services:
   # V1.3 step 4: second database = MySQL with the Sakila sample database (sql/sakila/, New BSD license)
   mysql:
     image: mysql:8.4
+    # V1.3 step 7: the EC2 instance has 1 GB RAM. Defaults used ~480 MiB here; Sakila is a few MB, so a small
+    # buffer pool holds all of it, and the performance schema (server metrics tables) isn't used by this app.
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=32M"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_READER_PASSWORD: ${MYSQL_READER_PASSWORD:?set MYSQL_READER_PASSWORD in .env}
