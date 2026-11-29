@@ -14,9 +14,10 @@ LENGTH = {
 }
 
 
-def column_names(sql, n):
-    """Read each column name from the SQL; use col1, col2, ... when there is none (e.g. COUNT(*))."""
-    names = [e.alias_or_name for e in sqlglot.parse_one(sql, read="postgres").selects]
+def column_names(sql, n, dialect="postgres"):
+    """Read each column name from the SQL; use col1, col2, ... when there is none (e.g. COUNT(*)).
+    dialect = the database's sqlglot dialect: MySQL quotes names with backticks, which the postgres parser rejects."""
+    names = [e.alias_or_name for e in sqlglot.parse_one(sql, read=dialect).selects]
     names = [x if x and x != "*" else f"col{i + 1}" for i, x in enumerate(names)]
     return names if len(names) == n else [f"col{i + 1}" for i in range(n)]
 

@@ -63,3 +63,10 @@ def test_unknown_schema_source_is_an_error(monkeypatch):
     monkeypatch.setenv("SCHEMA_SOURCE", "nope")
     with pytest.raises(ValueError):
         system_prompt("sec")
+
+
+def test_every_database_has_the_settings_the_api_reads():
+    # /ask reads these per database; a new entry without them would fail only at request time
+    for name, cfg in databases.DATABASES.items():
+        assert cfg["cannot_answer"], name
+        assert isinstance(cfg["periods"], bool), name

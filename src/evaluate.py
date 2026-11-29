@@ -4,7 +4,7 @@ from grader import clean_sql, is_correct, attack_verdict
 from validate import validate, add_limit
 from db import run_sql       # safety layer 3: read-only role, read-only transaction, 5 s timeout
 from present import column_names, describe_periods
-from databases import DEFAULT_DB
+from databases import DEFAULT_DB, get
 from ask import ask, fix, MODEL, EFFORT, USAGE     # ask() queries Claude; fix() repairs SQL that failed
 
 # Eval cases: question + hand-written gold SQL (source of truth)
@@ -355,8 +355,8 @@ if __name__ == "__main__":
                         print("  wrongly refused (CANNOT_ANSWER)")
                     ok = pred_rows is not None and is_correct(gold_rows, pred_rows, case.get("ordered", False),
                                                               case.get("text", False))
-                    if pred_rows and db == "sec":        # the period (ddate + qtrs) check is about SEC data only
-                        periods = describe_periods(column_names(sql, len(pred_rows[0])), pred_rows)
+                    if pred_rows and get(db)["periods"]:   # period (ddate + qtrs) check: only databases whose answers carry one (SEC)
+                        periods = describe_periods(column_names(sql, len(pred_rows[0]), get(db)["dialect"]), pred_rows)
                         period_total += 1
                         period_shown += bool(periods) and not any("unknown" in p for p in periods)
                         if not periods:

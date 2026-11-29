@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from present import describe_periods, period_line
+from present import column_names, describe_periods, period_line
 
 Q3 = date(2025, 9, 30)
 Q2 = date(2025, 6, 30)
@@ -63,3 +63,12 @@ def test_period_line():
     assert period_line([]) == "Period: not in the result (check the SQL's ddate filter)"
     assert period_line(["as of 2025-09-30"]) == "Period: as of 2025-09-30"
     assert period_line([f"p{i}" for i in range(7)]) == "Period: p0; p1; p2; p3; p4 (+2 more)"
+
+
+def test_column_names_reads_aliases_and_numbers_the_rest():
+    assert column_names("SELECT name, COUNT(*) FROM companies GROUP BY name", 2) == ["name", "col2"]
+
+def test_column_names_uses_the_database_dialect():
+    # V1.3: MySQL quotes names with backticks; the postgres parser rejects them, the mysql one reads them
+    sql = "SELECT `title`, COUNT(*) AS `times` FROM film GROUP BY `title`"
+    assert column_names(sql, 2, "mysql") == ["title", "times"]

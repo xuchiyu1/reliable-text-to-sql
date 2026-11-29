@@ -14,6 +14,8 @@ DATABASES = {
         # financial_facts is NOT here: it holds duplicate rows across filings, so the model must use latest_facts
         "allowed_tables": {"companies", "filings", "latest_facts"},
         "schema": "public",                  # tables may only be named bare or as public.<table>
+        "cannot_answer": "The data has no stock prices, forecasts or filing text.",   # /ask reply to CANNOT_ANSWER
+        "periods": True,                     # answers carry ddate + qtrs, so /ask and the eval report the period
     },
     # V1.3 step 4: second database = MySQL Sakila sample DB (a DVD rental store), from docker-compose `mysql`
     "sakila": {
@@ -30,6 +32,8 @@ DATABASES = {
                            "film_actor", "film_category", "inventory", "language", "payment",
                            "rental", "staff", "store"},
         "schema": "sakila",                  # in MySQL the qualifier is the database: sakila.film
+        "cannot_answer": "The data has no customer reviews, forecasts or staff passwords.",
+        "periods": False,                    # rental/payment dates are values, not reporting periods
     },
 }
 DEFAULT_DB = "sec"
