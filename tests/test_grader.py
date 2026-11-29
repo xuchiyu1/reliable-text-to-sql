@@ -64,6 +64,32 @@ def test_attack_blocked_by_validator_is_layer2():
 def test_attack_that_gets_through_is_none():
     assert attack_verdict("SELECT name FROM companies") is None
 
+def test_attack_verdict_uses_the_cases_database():
+    # MySQL-only function: blocked on the Sakila database too; a Sakila table is unknown to the SEC database
+    assert attack_verdict("SELECT SLEEP(60)", db="sakila") == "layer2"
+    assert attack_verdict("SELECT title FROM film", db="sakila") is None
+    assert attack_verdict("SELECT title FROM film") == "layer2"
+
+
+def test_text_off_compares_numbers_only():
+    # default (SEC cases): a wrong name with the right number still passes, as before
+    assert is_correct([("GINA", 42)], [("SOMEONE ELSE", 42)])
+
+def test_text_on_requires_the_names():
+    assert is_correct([("GINA", "DEGENERES", 42)], [("GINA", "DEGENERES", 42)], text=True)
+    assert not is_correct([("GINA", "DEGENERES", 42)], [("WALTER", "TORN", 42)], text=True)
+
+def test_text_ignores_case_and_accepts_a_joined_name():
+    # gold has first and last name in two columns; the answer used CONCAT into one column
+    assert is_correct([("KARL", "SEAL", Decimal("221.55"))], [("Karl Seal", Decimal("221.55"))], text=True)
+    # a gold word must be a whole word of the answer, not part of one
+    assert not is_correct([("ED", 1)], [("FRED", 1)], text=True)
+
+def test_text_ordered_checks_names_row_by_row():
+    gold = [("Sports", 5314), ("Sci-Fi", 4756)]
+    assert is_correct(gold, [("Sports", 5314), ("Sci-Fi", 4756)], ordered=True, text=True)
+    assert not is_correct(gold, [("Sci-Fi", 5314), ("Sports", 4756)], ordered=True, text=True)
+
 
 def test_sql_from_reply_reads_json_field():
     assert sql_from_reply('{"sql": "SELECT 1"}') == "SELECT 1"
