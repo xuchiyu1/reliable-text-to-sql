@@ -6,7 +6,8 @@
 # Only the allowed tables are read, so tables the agent may not query are never shown to the model.
 # V1.3 step 4b: MySQL databases are read too (fetch_mysql); both paths return the same three
 # lists of rows, so format_schema() is shared.
-import psycopg
+# V2 step 2a: psycopg is imported inside fetch(), so format_schema() can be imported without a database
+# driver (CI installs none; tools.describe_table uses it).
 
 TABLES_SQL = """
 SELECT t.table_name, t.table_type,
@@ -79,6 +80,7 @@ ORDER BY table_name, constraint_name = 'PRIMARY' DESC, constraint_name
 
 def fetch(url, schema, tables):
     """Read tables, columns and keys of the allowed tables. Returns three lists of tuples."""
+    import psycopg
     names = sorted(tables)
     with psycopg.connect(url) as conn:
         conn.read_only = True

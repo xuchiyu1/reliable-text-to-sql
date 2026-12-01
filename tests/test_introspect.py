@@ -1,8 +1,6 @@
 # format_schema() only formats rows, so it can be tested without a database (CI has none).
-# Importing introspect needs psycopg, which CI does not install, so skip there.
-import pytest
-
-introspect = pytest.importorskip("introspect")
+# Since V2 step 2a introspect imports psycopg only inside fetch(), so these tests also run in CI.
+import introspect
 
 TABLES = [("companies", "BASE TABLE", "One row = one company."),
           ("latest_facts", "VIEW", None)]
