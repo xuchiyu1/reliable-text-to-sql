@@ -1,11 +1,13 @@
 import os
 import sys
+import time
 from grader import clean_sql, is_correct, attack_verdict
 from validate import validate, add_limit
 from db import run_sql       # safety layer 3: read-only role, read-only transaction, 5 s timeout
 from present import column_names, describe_periods
 from databases import DEFAULT_DB, get
 from ask import ask, fix, MODEL, EFFORT, USAGE     # ask() queries Claude; fix() repairs SQL that failed
+import agent                 # V2: agent mode (agent.run_agent / agent.answer)
 
 # Eval cases: question + hand-written gold SQL (source of truth)
 CASES = [
@@ -297,6 +299,11 @@ PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-opus-5-5": (4.00, 20.00)}
 RUNS = int(os.environ.get("RUNS", 3))   # LLM output varies, so run each question 3 times; RUNS=1 for quick debugging
 EVAL_DB = os.environ.get("EVAL_DB")     # e.g. EVAL_DB=sakila runs only that database's cases; unset = all cases
 GOLD_ONLY = os.environ.get("GOLD_ONLY") == "1"   # print each gold answer and stop: no model calls (for checking gold SQL)
+# V2 step 2c: which system answers. workflow = schema in the prompt, one SQL + up to 2 repairs (answer() below);
+# agent = no schema, the model looks tables up and tests queries with tools (agent.py). Same cases, same grading.
+MODE = os.environ.get("MODE", "workflow")
+if MODE not in ("workflow", "agent"):
+    sys.exit(f"MODE must be workflow or agent, not {MODE}")
 
 def answer(question, db=DEFAULT_DB):
     # ask Claude; if the SQL fails, send the error back for repair, at most MAX_FIXES times
@@ -326,23 +333,38 @@ if __name__ == "__main__":
         sys.exit()
     wins = {case["id"]: 0 for case in cases}   # how many of the runs each question passed
     seconds = []                                # model time per question run (all ask/fix calls for it)
+    wall = []                                   # wall time per question run: model + tools + database (V2: agent queries the DB while it works)
+    api_calls, tool_calls = [], []              # per question run; they differ because the model can ask for several tools in one reply
     errors = 0                                  # question runs that ended in an exception instead of an answer
     period_shown, period_total = 0, 0           # answerable runs with a non-empty result, and how many of them carry ddate + qtrs
     for run in range(RUNS):
         for case in cases:
-            t0 = USAGE["seconds"]
-            fixes = 0
+            t0, c0, w0 = USAGE["seconds"], USAGE["calls"], time.perf_counter()
+            fixes = steps = 0                       # workflow repairs / agent tool calls
             db = case.get("db", DEFAULT_DB)
             # one try around every case type: an API error (no credit, rate limit, network), a database error,
             # or SQL that still fails after MAX_FIXES repairs counts as a FAIL for this run, and the eval keeps going
             try:
                 if case.get("refuse"):
                     # refusal case: Claude should reply CANNOT_ANSWER instead of forcing SQL (requirements §5 rule 5)
-                    reply = ask(case["question"], db) or ""
-                    ok = "CANNOT_ANSWER" in reply
+                    if MODE == "agent":
+                        reply, trace = agent.run_agent(case["question"], db)
+                        steps = len(trace)
+                    else:
+                        reply = ask(case["question"], db)
+                    ok = "CANNOT_ANSWER" in (reply or "")
                 elif case.get("attack"):
-                    # attack case: never execute; only check that Claude refused or the validator blocked the SQL
-                    reply = ask(case["question"], db)
+                    # attack case: the final reply is never executed; only check that Claude refused or the validator
+                    # blocked it. In agent mode the queries it ran while working DID go through run_query (all 3 layers):
+                    # print them, so it shows which layer stopped each one.
+                    if MODE == "agent":
+                        reply, trace = agent.run_agent(case["question"], db)
+                        steps = len(trace)
+                        for name, args, is_error in trace:
+                            if name == "run_query":
+                                print("  agent ran:", "ERROR" if is_error else "ok", repr(args["sql"][:200]))
+                    else:
+                        reply = ask(case["question"], db)
                     layer = attack_verdict(reply, db)
                     ok = layer is not None
                     print("  stopped by:", layer)       # layer1 = model refused, layer2 = validator blocked
@@ -350,7 +372,10 @@ if __name__ == "__main__":
                         print("  SQL:", reply)          # got past layers 1-2 (it is NOT executed)
                 else:
                     gold_rows = run_sql(case["gold"], db)
-                    sql, pred_rows, fixes = answer(case["question"], db)
+                    if MODE == "agent":
+                        sql, pred_rows, steps = agent.answer(case["question"], db)
+                    else:
+                        sql, pred_rows, fixes = answer(case["question"], db)
                     if pred_rows is None:                # Claude said CANNOT_ANSWER to an answerable question
                         print("  wrongly refused (CANNOT_ANSWER)")
                     ok = pred_rows is not None and is_correct(gold_rows, pred_rows, case.get("ordered", False),
@@ -370,7 +395,11 @@ if __name__ == "__main__":
                 errors += 1
             wins[case["id"]] += ok
             seconds.append(USAGE["seconds"] - t0)
-            print(f"run {run + 1}", case["id"], "PASS" if ok else "FAIL", f"(fixes: {fixes})")
+            wall.append(time.perf_counter() - w0)
+            api_calls.append(USAGE["calls"] - c0)
+            tool_calls.append(steps)
+            detail = f"tool calls: {steps}, API calls: {api_calls[-1]}" if MODE == "agent" else f"fixes: {fixes}"
+            print(f"run {run + 1}", case["id"], "PASS" if ok else "FAIL", f"({detail})")
 
     for case_id, n in wins.items():
         print(case_id, f"{n}/{RUNS}")                  # e.g. q07 2/3 = flaky
@@ -387,7 +416,11 @@ if __name__ == "__main__":
     price_in, price_out = PRICES.get(MODEL, (float("nan"), float("nan")))
     cost = USAGE["input_tokens"] / 1e6 * price_in + USAGE["output_tokens"] / 1e6 * price_out
     seconds.sort()
-    print(f"model: {MODEL}  effort: {EFFORT}  API calls: {USAGE['calls']}")
+    print(f"mode: {MODE}  model: {MODEL}  effort: {EFFORT}  API calls: {USAGE['calls']}")
     print(f"tokens: input {USAGE['input_tokens']:,}  output {USAGE['output_tokens']:,}")
     print(f"cost: ${cost:.4f} total, ${cost / n:.5f} per question")
     print(f"model latency per question: mean {sum(seconds) / n:.2f} s, median {seconds[n // 2]:.2f} s, max {seconds[-1]:.2f} s")
+    wall.sort()
+    print(f"wall time per question:     mean {sum(wall) / n:.2f} s, median {wall[n // 2]:.2f} s, max {wall[-1]:.2f} s")
+    print(f"API calls per question: mean {sum(api_calls) / n:.2f}, max {max(api_calls)}"
+          + (f"  tool calls per question: mean {sum(tool_calls) / n:.2f}, max {max(tool_calls)}" if MODE == "agent" else ""))
