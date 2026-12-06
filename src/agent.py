@@ -18,6 +18,10 @@ INSTRUCTIONS = """You answer questions about a {dialect_name} database by writin
 You are not given the schema. Look it up with the tools: list_tables first, then describe_table for each table you \
 need. Use run_query to check real values (for example how a name is stored, or which dates exist) or to test your \
 query.
+Two checks are required, not optional:
+- Before you filter on a text value from the question (a name, place, category or code), use run_query to see how \
+that value is actually stored. The stored form may differ from the question's words.
+- Run your final query with run_query first. If it returns 0 rows or only NULL, find out why before you answer.
 When you are sure, stop calling tools and give your final answer: one SQL SELECT statement (the program runs it \
 again to show the result), or exactly CANNOT_ANSWER. In the rules below, "the tables and columns described above" \
 means the ones the tools showed you.

@@ -100,4 +100,5 @@ def test_system_prompt_has_the_rules_but_no_schema():
     prompt = agent.system_for("sakila")
     assert "PostgreSQL-only syntax such as ILIKE" in prompt      # from docs/sakila_rules.md
     assert "list_tables" in prompt and "MySQL database" in prompt
+    assert "Two checks are required" in prompt and "0 rows" in prompt     # V2 2d+: value check + empty-result check
     assert "| column |" not in prompt                            # no schema table: the agent looks it up
