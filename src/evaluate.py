@@ -442,6 +442,7 @@ if __name__ == "__main__":
             except Exception as e:
                 first_line = (str(e).splitlines() or [""])[0]
                 print(case["id"], "ERROR:", type(e).__name__, first_line)
+                steps = getattr(e, "steps", steps)  # AgentError: tool calls made before the stop (else 0 was logged)
                 ok = False
                 errors += 1
             wins[case["id"]] += ok

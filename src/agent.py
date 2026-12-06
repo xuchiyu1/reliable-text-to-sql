@@ -40,7 +40,11 @@ def system_for(db):
 
 
 class AgentError(Exception):
-    """The agent was stopped (too many tool calls)."""
+    """The agent was stopped (too many tool calls). steps = tool calls it made before the stop, so the eval
+    can still count them (the trace is lost when the exception is raised)."""
+    def __init__(self, message, steps):
+        super().__init__(message)
+        self.steps = steps
 
 
 def call_model(messages, db):
@@ -84,7 +88,7 @@ def run_agent(question, db=DEFAULT_DB, log=None):
             if block.type != "tool_use":
                 continue
             if len(trace) >= MAX_STEPS:
-                raise AgentError(f"stopped after {MAX_STEPS} tool calls")
+                raise AgentError(f"stopped after {MAX_STEPS} tool calls", len(trace))
             text, is_error = execute(block.name, block.input, db)   # db is ours, never the model's choice
             trace.append((block.name, block.input, is_error))
             if log:

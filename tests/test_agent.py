@@ -66,9 +66,10 @@ def test_a_blocked_query_goes_back_as_an_error_and_the_agent_continues(fake):
 
 def test_the_agent_is_stopped_after_max_steps(fake):
     fake["responses"] = [reply("tool_use", tool_use(f"t{i}", "list_tables", {})) for i in range(20)]
-    with pytest.raises(agent.AgentError):
+    with pytest.raises(agent.AgentError) as stopped:
         agent.run_agent("loop forever")
     assert len(fake["sent"]) == agent.MAX_STEPS + 1     # the call that asked for one tool too many is not served
+    assert stopped.value.steps == agent.MAX_STEPS        # the eval logs 8 tool calls, not 0
 
 
 def test_an_api_refusal_returns_none(fake):
