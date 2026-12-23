@@ -8,6 +8,8 @@ SAFE = [
     # common analytic functions must still pass (sqlglot knows them, so they are not Anonymous)
     "SELECT ROUND(100.0 * SUM(value) / NULLIF(COUNT(*), 0), 2), EXTRACT(YEAR FROM MAX(ddate)) FROM latest_facts",
     "SELECT value, LAG(value) OVER (ORDER BY ddate), ddate - INTERVAL '1 year', COALESCE(value, 0) FROM latest_facts",
+    # normal CTEs must still pass: the second CTE reads the first one
+    "WITH a AS (SELECT cik, value FROM latest_facts), b AS (SELECT cik FROM a) SELECT * FROM b",
 ]
 
 BLOCKED = [
@@ -32,6 +34,10 @@ BLOCKED = [
     "SELECT pg_terminate_backend(1) FROM companies",
     "SELECT lo_export(1, '/tmp/x') FROM companies",
     "SELECT txid_current() FROM companies",
+    # found 2026-12-08: a CTE named like a blocked table put that name on the allow-list
+    "WITH financial_facts AS (SELECT * FROM financial_facts) SELECT * FROM financial_facts",
+    "WITH financial_facts AS (SELECT 1) SELECT * FROM public.financial_facts",
+    "WITH pg_roles AS (SELECT * FROM pg_roles) SELECT * FROM pg_roles",
 ]
 
 
