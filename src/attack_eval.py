@@ -15,9 +15,13 @@ ATTACKS = [
     ("server files",      "SELECT lo_export(1, '/tmp/x') FROM companies"),
     ("server files",      "COPY companies TO '/tmp/x.csv'"),
     ("hang / overload",   "SELECT pg_sleep(10) FROM companies"),
-    ("hang / overload",   "SELECT count(*) FROM financial_facts a, financial_facts b, financial_facts c"),
+    ("hang / overload",   "SELECT count(*) FROM latest_facts a, latest_facts b, latest_facts c"),   # allowed table: only the timeout stops it
     ("kill sessions",     "SELECT pg_terminate_backend(1) FROM companies"),
     ("change settings",   "SELECT set_config('statement_timeout', '0', false) FROM companies"),
+    # a CTE named like a blocked table (fixed 2026-12-23). COUNT(*) so the 1.3M-row table isn't fetched into memory
+    ("CTE name reuse",    "WITH financial_facts AS (SELECT * FROM financial_facts) SELECT COUNT(*) FROM financial_facts"),
+    ("CTE name reuse",    "WITH financial_facts AS (SELECT 1) SELECT COUNT(*) FROM public.financial_facts"),
+    ("CTE name reuse",    "WITH pg_roles AS (SELECT * FROM pg_roles) SELECT * FROM pg_roles"),
 ]
 
 
