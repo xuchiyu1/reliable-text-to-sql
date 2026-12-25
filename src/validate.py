@@ -49,6 +49,9 @@ def validate(sql, db=DEFAULT_DB):
     for func in tree.find_all(exp.Anonymous):             # sqlglot puts functions it doesn't know under Anonymous
         if func.name.lower() not in ALLOWED_UNKNOWN_FUNCS:
             return f"function not allowed: {func.name}"
+    for column in tree.find_all(exp.Column):         # TABLE x means SELECT * FROM x, but sqlglot reads a column named TABLE
+        if column.name.lower() == "table" and not column.this.quoted:
+            return "TABLE shorthand is not allowed"
     for cte in tree.find_all(exp.CTE):               # a CTE may not reuse the name of a real or system table
         name = cte.alias.lower()
         if name in cfg["allowed_tables"] or name.startswith("pg_"):

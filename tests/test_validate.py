@@ -10,6 +10,7 @@ SAFE = [
     "SELECT value, LAG(value) OVER (ORDER BY ddate), ddate - INTERVAL '1 year', COALESCE(value, 0) FROM latest_facts",
     # normal CTEs must still pass: the second CTE reads the first one
     "WITH a AS (SELECT cik, value FROM latest_facts), b AS (SELECT cik FROM a) SELECT * FROM b",
+    "SELECT name AS table FROM companies",   # "table" as a column label is valid SQL and harmless
 ]
 
 BLOCKED = [
@@ -38,6 +39,10 @@ BLOCKED = [
     "WITH financial_facts AS (SELECT * FROM financial_facts) SELECT * FROM financial_facts",
     "WITH financial_facts AS (SELECT 1) SELECT * FROM public.financial_facts",
     "WITH pg_roles AS (SELECT * FROM pg_roles) SELECT * FROM pg_roles",
+    # found 2026-12-23: TABLE x means SELECT * FROM x, but sqlglot reads it as a column called TABLE with alias x
+    "SELECT (TABLE pg_roles) FROM companies",
+    "SELECT name FROM companies WHERE cik = (TABLE financial_facts)",
+    "WITH a AS (TABLE pg_roles) SELECT name FROM companies",
 ]
 
 
