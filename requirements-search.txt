@@ -1,0 +1,4 @@
+# Only needed for vector search (src/vectors.py); the app runs without it
+numpy==2.5.4
+onnxruntime==1.32.0
+tokenizers==1.0.1

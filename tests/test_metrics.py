@@ -1,6 +1,6 @@
 # Metric search, tested on the committed index (docs/metric_tags.tsv): no database and no API needed.
 import pytest
-from metrics import hint, search, words
+from metrics import alternate, hint, search, words
 
 
 def found(question, k=15):
@@ -32,3 +32,10 @@ def test_hint_all_lists_every_tag_and_unknown_mode_is_an_error():
     assert hint("anything", "all").count("\n- ") == 559
     with pytest.raises(ValueError):
         hint("anything", "typo")
+
+
+def test_alternate_takes_turns_without_repeats():
+    a, b, c = {"tag": "a"}, {"tag": "b"}, {"tag": "c"}
+    assert alternate([a, b], [b, c], k=10) == [a, b, c]
+    assert alternate([a, b], [c], k=2) == [a, c]
+    assert alternate([], [c]) == [c]

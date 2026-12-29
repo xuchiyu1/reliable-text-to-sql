@@ -12,3 +12,6 @@ data/processed/*
 __pycache__/
 *.pyc
 .DS_Store
+
+# Embedding model and its cached vectors (downloaded, see src/vectors.py)
+models/

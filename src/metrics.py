@@ -13,10 +13,14 @@ STOP = set("a an and are at by did do for from had has have how in is it its of 
            "what which who with much many most company companies quarter ended year months first nine".split())
 
 
+def split_name(text):
+    """InventoryNet -> Inventory Net"""
+    return re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+
+
 def words(text):
     """Lower-case words. CamelCase is split first (InventoryNet -> inventory net) and a plural s is dropped."""
-    text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
-    found = re.findall(r"[a-z]+", text.lower())
+    found = re.findall(r"[a-z]+", split_name(text).lower())
     return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
             for w in found if w not in STOP and len(w) > 1]
 
@@ -54,6 +58,16 @@ def search(question, k=10):
     scored = [s for s in scored if s[0] > 0]
     scored.sort(key=lambda s: (-s[0], -s[1], s[2]["tag"]))
     return [r for _, _, r in scored[:k]]
+
+
+def alternate(first, second, k=10):
+    """Combine two result lists by taking turns: 1st of each, 2nd of each, ... without repeats."""
+    merged = {}
+    for i in range(max(len(first), len(second))):
+        for ranking in (first, second):
+            if i < len(ranking):
+                merged.setdefault(ranking[i]["tag"], ranking[i])
+    return list(merged.values())[:k]
 
 
 HINT = """Metric tags in this database that may fit the question (tag | companies using it | label):
