@@ -8,8 +8,9 @@ load_dotenv(override=True)        # let the key in .env override an old key alre
 load_dotenv()                     # read ANTHROPIC_API_KEY from .env
 client = anthropic.Anthropic()
 
-from databases import DEFAULT_DB, system_prompt   # after load_dotenv, so settings see .env
+from databases import DEFAULT_DB, get, system_prompt   # after load_dotenv, so settings see .env
 from grader import sql_from_reply
+from metrics import hint
 
 # which model and effort to use; set them from the shell to compare models, e.g. MODEL=claude-opus-5-5
 MODEL = os.environ.get("MODEL", "claude-haiku-5-5")
@@ -68,13 +69,22 @@ def system_for(db):
         PROMPTS[db] = system_prompt(db)
     return PROMPTS[db]
 
+# metric search (2026-12-26): off = as before, keyword = add the best matching metric tags to the question,
+# all = add every tag. Off by default until the eval shows which one is worth it.
+METRIC_SEARCH = os.environ.get("METRIC_SEARCH", "off")
+
+def user_message(question, db):
+    if METRIC_SEARCH == "off" or not get(db)["metric_tags"]:
+        return question
+    return f"{question}\n\n{hint(question, METRIC_SEARCH)}"
+
 def ask(question, db=DEFAULT_DB):
-    return call_claude([{"role": "user", "content": question}], db)
+    return call_claude([{"role": "user", "content": user_message(question, db)}], db)
 
 def fix(question, bad_sql, error, db=DEFAULT_DB):
     # send the failing SQL and the database error back to Claude to fix
     return call_claude([
-        {"role": "user", "content": question},                  # the original question
+        {"role": "user", "content": user_message(question, db)},   # the original question (+ metric tags, if on)
         {"role": "assistant", "content": bad_sql},              # the SQL Claude wrote last time
         {"role": "user", "content": f"That SQL failed with this error:\n{error}\nReturn only the corrected SQL."},
     ], db)

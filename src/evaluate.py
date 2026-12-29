@@ -343,12 +343,101 @@ CASES = [
                 WHERE c.name = 'MASIMO CORP'
                   AND lf.tag = 'RevenueFromContractWithCustomerExcludingAssessedTax'
                   AND lf.ddate = '2025-09-30' AND lf.qtrs = 1"""},              # 371,500,000 (same as q01)
+    # Metric-search cases (2026-12-26): metrics that are NOT in the glossary (docs/sec_rules.md), so the model must
+    # know or find the tag itself. Picked on purpose to be hard for tag choice, so this is not an average score.
+    # "tags" = the correct tag(s), used later to measure retrieval on its own (is the right tag in the top k?).
+    # m01-m03: one common tag.
+    {"id": "m01", "db": "sec", "tags": ["InventoryNet"],
+     "question": "How much inventory did Stryker have on September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'STRYKER CORP'
+                  AND lf.tag = 'InventoryNet'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'"""},   # 5,370,000,000
+    {"id": "m02", "db": "sec", "tags": ["OperatingIncomeLoss"],
+     "question": "What was Boston Scientific's operating income in the quarter ended September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'BOSTON SCIENTIFIC CORP'
+                  AND lf.tag = 'OperatingIncomeLoss'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 1 AND lf.uom = 'USD'"""},   # 1,048,000,000
+    {"id": "m03", "db": "sec", "tags": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+     "question": "How much did Dexcom spend on capital expenditures in the first nine months of 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'DEXCOM INC'
+                  AND lf.tag = 'PaymentsToAcquirePropertyPlantAndEquipment'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 3 AND lf.uom = 'USD'"""},   # 261,600,000
+    # m04-m07: the company reports the metric under a less common tag.
+    {"id": "m04", "db": "sec", "tags": ["AccountsPayableTradeCurrent"],
+     "question": "What were Stryker's accounts payable on September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'STRYKER CORP'
+                  AND lf.tag = 'AccountsPayableTradeCurrent'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'"""},   # 1,498,000,000
+    {"id": "m05", "db": "sec", "tags": ["AccountsNotesAndLoansReceivableNetCurrent"],
+     "question": "What were Boston Scientific's net trade accounts receivable on September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'BOSTON SCIENTIFIC CORP'
+                  AND lf.tag = 'AccountsNotesAndLoansReceivableNetCurrent'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'"""},   # 2,828,000,000
+    {"id": "m06", "db": "sec", "tags": ["ContractWithCustomerLiabilityCurrent"],
+     "question": "What was ResMed's current deferred revenue on September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'RESMED INC'
+                  AND lf.tag = 'ContractWithCustomerLiabilityCurrent'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'"""},   # 167,777,000
+    {"id": "m07", "db": "sec", "tags": ["InterestExpenseNonoperating"],
+     "question": "What was Medtronic's interest expense in the quarter ended October 31, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'MEDTRONIC PLC'
+                  AND lf.tag = 'InterestExpenseNonoperating'
+                  AND lf.ddate = '2025-10-31' AND lf.qtrs = 1 AND lf.uom = 'USD'"""},   # 181,000,000
+    # m08-m10: companies use different tags for the same metric; one tag alone gives a wrong top 3.
+    {"id": "m08", "db": "sec", "ordered": True,
+     "tags": ["PaymentsOfDividends",
+              "PaymentsOfDividendsCommonStock"],
+     "question": "Which 3 companies paid the most cash dividends in the nine months ended September 30, 2025?",
+     # Becton's fiscal nine months end in June, so the end date is in the question. Paid, not declared (Baxter: 261M vs 263M)
+     "gold": """SELECT c.name, lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE lf.tag IN ('PaymentsOfDividends',
+                                 'PaymentsOfDividendsCommonStock')
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 3 AND lf.uom = 'USD'
+                ORDER BY lf.value DESC LIMIT 3"""},   # Stryker 963M, Baxter 261M, West 45.4M
+    {"id": "m09", "db": "sec", "ordered": True,
+     "tags": ["LongTermDebtNoncurrent",
+              "LongTermDebtAndCapitalLeaseObligations",
+              "LongTermDebtAndLeaseObligationExcludingCurrentMaturities"],
+     "question": "Which 3 companies had the most long-term debt, excluding the current portion, on September 30, 2025?",
+     "gold": """SELECT c.name, lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE lf.tag IN ('LongTermDebtNoncurrent',
+                                 'LongTermDebtAndCapitalLeaseObligations',
+                                 'LongTermDebtAndLeaseObligationExcludingCurrentMaturities')
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'
+                ORDER BY lf.value DESC LIMIT 3"""},   # Becton 17,621M, Stryker 14,845M, Boston Scientific 11,117M
+    {"id": "m10", "db": "sec", "ordered": True,
+     "tags": ["PropertyPlantAndEquipmentNet",
+              "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"],
+     "question": "Which 3 companies had the most net property, plant and equipment on September 30, 2025?",
+     "gold": """SELECT c.name, lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE lf.tag IN ('PropertyPlantAndEquipmentNet',
+                                 'PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization')
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'
+                ORDER BY lf.value DESC LIMIT 3"""},   # Becton 6,997M, Boston Scientific 3,795M, Stryker 3,734M
 ]
 MAX_FIXES = 2   # let Claude repair at most 2 times (requirements §7)
 # USD per 1M tokens (input, output), Anthropic list prices as of 2026-11; check https://claude.com/pricing before quoting
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-opus-5-5": (4.00, 20.00)}
 RUNS = int(os.environ.get("RUNS", 3))   # LLM output varies, so run each question 3 times; RUNS=1 for quick debugging
 EVAL_DB = os.environ.get("EVAL_DB")     # e.g. EVAL_DB=sakila runs only that database's cases; unset = all cases
+EVAL_IDS = os.environ.get("EVAL_IDS", "")   # e.g. EVAL_IDS=m runs only the cases whose id starts with "m"; unset = all cases
 GOLD_ONLY = os.environ.get("GOLD_ONLY") == "1"   # print each gold answer and stop: no model calls (for checking gold SQL)
 # V2 step 2c: which system answers. workflow = schema in the prompt, one SQL + up to 2 repairs (answer() below);
 # agent = no schema, the model looks tables up and tests queries with tools (agent.py). Same cases, same grading.
@@ -375,7 +464,7 @@ def answer(question, db=DEFAULT_DB):
                     raise
             sql = clean_sql(fix(question, sql, str(e), db) or "")
 if __name__ == "__main__":
-    cases = [c for c in CASES if not EVAL_DB or c.get("db", DEFAULT_DB) == EVAL_DB]
+    cases = [c for c in CASES if (not EVAL_DB or c.get("db", DEFAULT_DB) == EVAL_DB) and c["id"].startswith(EVAL_IDS)]
     if GOLD_ONLY:
         for case in cases:
             if "gold" in case:

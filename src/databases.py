@@ -15,6 +15,7 @@ DATABASES = {
         "allowed_tables": {"companies", "filings", "latest_facts"},
         "schema": "public",                  # tables may only be named bare or as public.<table>
         "cannot_answer": "The data has no stock prices, forecasts or filing text.",   # /ask reply to CANNOT_ANSWER
+        "metric_tags": True,                 # metrics are tags in rows, not columns: metric search can help (metrics.py)
         "periods": True,                     # answers carry ddate + qtrs, so /ask and the eval report the period
     },
     # V1.3 step 4: second database = MySQL Sakila sample DB (a DVD rental store), from docker-compose `mysql`
@@ -33,6 +34,7 @@ DATABASES = {
                            "rental", "staff", "store"},
         "schema": "sakila",                  # in MySQL the qualifier is the database: sakila.film
         "cannot_answer": "The data has no customer reviews, forecasts or staff passwords.",
+        "metric_tags": False,
         "periods": False,                    # rental/payment dates are values, not reporting periods
     },
 }
