@@ -74,14 +74,20 @@ HINT = """Metric tags in this database that may fit the question (tag | companie
 {lines}
 Companies may report the same metric under different tags. To compare companies, use tag IN (...) with every tag \
 above that means the metric asked for. Ignore tags that mean something else."""
+MAY_MISS = " The list comes from a search and can miss the right tag: if none fits, use the tag you would use without it."
 
 
 def hint(question, mode, k=15):
-    """Text added to the question. mode: "keyword" = the k best tags, "all" = every tag (the simple baseline)."""
+    """Text added to the question. mode: "keyword" = the k best tags, "hybrid" = keyword + vector search (twice as
+    many tags, it needs the downloaded model), "all" = every tag (the simple baseline)."""
     if mode == "keyword":
         rows = search(question, k)
+    elif mode == "hybrid":
+        import vectors                       # only here, so the other modes run without the model
+        rows = vectors.hybrid(question, 2 * k)
     elif mode == "all":
         rows = INDEX or load_index()
     else:
         raise ValueError(f"unknown METRIC_SEARCH: {mode}")
-    return HINT.format(lines="\n".join(f"- {r['tag']} | {r['companies']} | {r['label']}" for r in rows))
+    text = HINT.format(lines="\n".join(f"- {r['tag']} | {r['companies']} | {r['label']}" for r in rows))
+    return text if mode == "all" else text + MAY_MISS

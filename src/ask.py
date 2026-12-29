@@ -70,6 +70,7 @@ def system_for(db):
     return PROMPTS[db]
 
 # metric search (2026-12-26): off = as before, keyword = add the best matching metric tags to the question,
+# hybrid = the same with keyword + vector search (needs the model, see vectors.py),
 # all = add every tag. Off by default until the eval shows which one is worth it.
 METRIC_SEARCH = os.environ.get("METRIC_SEARCH", "off")
 
