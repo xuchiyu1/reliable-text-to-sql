@@ -82,13 +82,22 @@ def user_message(question, db):
 def ask(question, db=DEFAULT_DB):
     return call_claude([{"role": "user", "content": user_message(question, db)}], db)
 
-def fix(question, bad_sql, error, db=DEFAULT_DB):
-    # send the failing SQL and the database error back to Claude to fix
+# second try (2026-12-30): when a query returns no rows, tell Claude what the data does have and let it try once more
+# (see no_rows.py). On by default since the 2026-12-30 eval: m01-m10 10/30 -> 20/30, no made-up number on the 4
+# no-data questions, +3.5% cost on the older questions. Set EMPTY_RETRY=off in the shell to compare.
+EMPTY_RETRY = os.environ.get("EMPTY_RETRY", "on")
+
+def ask_again(question, last_sql, message, db=DEFAULT_DB):
+    # continue the conversation: the question, the SQL Claude wrote, and what happened when it ran
     return call_claude([
         {"role": "user", "content": user_message(question, db)},   # the original question (+ metric tags, if on)
-        {"role": "assistant", "content": bad_sql},              # the SQL Claude wrote last time
-        {"role": "user", "content": f"That SQL failed with this error:\n{error}\nReturn only the corrected SQL."},
+        {"role": "assistant", "content": last_sql},             # the SQL Claude wrote last time
+        {"role": "user", "content": message},
     ], db)
+
+def fix(question, bad_sql, error, db=DEFAULT_DB):
+    # send the failing SQL and the database error back to Claude to fix
+    return ask_again(question, bad_sql, f"That SQL failed with this error:\n{error}\nReturn only the corrected SQL.", db)
 
 if __name__ == "__main__":
     question = sys.argv[1]       # the English question typed in the terminal

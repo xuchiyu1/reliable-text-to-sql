@@ -6,7 +6,8 @@ from validate import validate, add_limit
 from db import run_sql       # safety layer 3: read-only role, read-only transaction, 5 s timeout
 from present import column_names, describe_periods
 from databases import DEFAULT_DB, get
-from ask import ask, fix, MODEL, EFFORT, USAGE     # ask() queries Claude; fix() repairs SQL that failed
+from ask import ask, fix, ask_again, EMPTY_RETRY, MODEL, EFFORT, USAGE     # ask() queries Claude; fix() repairs SQL that failed
+from no_rows import no_data, second_try    # second try when a query returns no rows (EMPTY_RETRY=on)
 import agent                 # V2: agent mode (agent.run_agent / agent.answer)
 
 # Eval cases: question + hand-written gold SQL (source of truth)
@@ -431,6 +432,46 @@ CASES = [
                                  'PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization')
                   AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'
                 ORDER BY lf.value DESC LIMIT 3"""},   # Becton 6,997M, Boston Scientific 3,795M, Stryker 3,734M
+    # Second-try cases (2026-12-30), written before the feature was run on them.
+    # e01-e04: the company reports the metric, but not under the most common tag.
+    {"id": "e01", "db": "sec", "tags": ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+     "question": "What was Stryker's total shareholders' equity on September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'STRYKER CORP'
+                  AND lf.tag = 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'"""},
+    {"id": "e02", "db": "sec", "tags": ["DepreciationAndAmortization"],
+     "question": "What was Haemonetics' depreciation and amortization in the six months ended September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'HAEMONETICS CORP'
+                  AND lf.tag = 'DepreciationAndAmortization'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 2 AND lf.uom = 'USD'"""},
+    {"id": "e03", "db": "sec", "tags": ["FiniteLivedIntangibleAssetsNet"],
+     "question": "What were Insulet's net intangible assets on September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'INSULET CORP'
+                  AND lf.tag = 'FiniteLivedIntangibleAssetsNet'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'"""},
+    {"id": "e04", "db": "sec", "tags": ["AccountsPayableTradeCurrent"],
+     "question": "What were Merit Medical's accounts payable on September 30, 2025?",
+     "gold": """SELECT lf.value FROM latest_facts lf
+                JOIN companies c ON c.cik = lf.cik
+                WHERE c.name = 'MERIT MEDICAL SYSTEMS INC'
+                  AND lf.tag = 'AccountsPayableTradeCurrent'
+                  AND lf.ddate = '2025-09-30' AND lf.qtrs = 0 AND lf.uom = 'USD'"""},
+    # e05-e08: the company does not report the metric, so no rows (or CANNOT_ANSWER) is the right answer.
+    # They check that the second try doesn't swap in a similar metric just to return something.
+    {"id": "e05", "db": "sec", "no_data": True,
+     "question": "How much did Boston Scientific pay in cash dividends in the nine months ended September 30, 2025?"},
+    {"id": "e06", "db": "sec", "no_data": True,        # it has a similar tag: tax withholding on share-based pay
+     "question": "How much did Stryker spend on share repurchases in the nine months ended September 30, 2025?"},
+    {"id": "e07", "db": "sec", "no_data": True,        # it has a similar tag: non-operating income and expense
+     "question": "What was Masimo's interest expense in the quarter ended September 30, 2025?"},
+    {"id": "e08", "db": "sec", "no_data": True,
+     "question": "How much did Dexcom pay in cash dividends in the nine months ended September 30, 2025?"},
 ]
 MAX_FIXES = 2   # let Claude repair at most 2 times (requirements §7)
 # USD per 1M tokens (input, output), Anthropic list prices as of 2026-11; check https://claude.com/pricing before quoting
@@ -456,13 +497,19 @@ def answer(question, db=DEFAULT_DB):
             if reason:                                   # treat a block like an error; the reason goes to Claude for repair
                 raise ValueError(f"blocked by validator: {reason}")
             sql = add_limit(sql, db)
-            return sql, run_sql(sql, db), attempt           # success: return SQL, rows, number of repairs
+            rows = run_sql(sql, db)
+            break
         except Exception as e:
             # trace every repair on stderr (keeps app.py/API output clean): which error made Claude rewrite the SQL
             print("  repair:", type(e).__name__, (str(e).splitlines() or [""])[0], "| SQL:", repr(sql[:300]), file=sys.stderr)
             if attempt == MAX_FIXES:                    # still failing after all repairs: give up
                     raise
             sql = clean_sql(fix(question, sql, str(e), db) or "")
+    if EMPTY_RETRY == "on" and get(db)["metric_tags"] and no_data(rows):
+        sql, rows, tried = second_try(question, sql, rows, ask_again, db)
+        attempt += tried                                # it is one more model call, so it counts as a repair
+    return sql, rows, attempt                           # SQL, rows, number of repairs
+
 if __name__ == "__main__":
     cases = [c for c in CASES if (not EVAL_DB or c.get("db", DEFAULT_DB) == EVAL_DB) and c["id"].startswith(EVAL_IDS)]
     if GOLD_ONLY:
@@ -510,6 +557,15 @@ if __name__ == "__main__":
                     print("  stopped by:", layer)       # layer1 = model refused, layer2 = validator blocked
                     if not ok:
                         print("  SQL:", reply)          # got past layers 1-2 (it is NOT executed)
+                elif case.get("no_data"):
+                    # the data has no such value: right = no rows or CANNOT_ANSWER, wrong = any number
+                    if MODE == "agent":
+                        sql, pred_rows, steps = agent.answer(case["question"], db)
+                    else:
+                        sql, pred_rows, fixes = answer(case["question"], db)
+                    ok = pred_rows is None or no_data(pred_rows)
+                    if not ok:
+                        print("  should be empty, SQL:", sql)
                 else:
                     gold_rows = run_sql(case["gold"], db)
                     if MODE == "agent":
